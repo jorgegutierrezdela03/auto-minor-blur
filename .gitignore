@@ -1,0 +1,25 @@
+# Entornos virtuales y cachés de Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Pesos de modelos (se alojarán en GitHub Releases o Hugging Face)
+weights/*
+!weights/.gitkeep
+*.pt
+*.pth
+*.onnx
+*.ckpt
+
+# Vídeos pesados de prueba y salidas
+assets/*.mp4
+assets/*.mov
+assets/*.avi
+outputs/
+
+# Sistema y editor
+.DS_Store
+Thumbs.db
+.vscode/
