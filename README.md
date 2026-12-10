@@ -1,2 +1,165 @@
-# auto-minor-blur
-Tool for automatically blurring the faces of minors. Part of an academic project of Computer Vision
+# Auto Minor Blur
+
+Proyecto de vision artificial que estudia como detectar automaticamente a menores de edad en imagenes y video para aplicarles anonimizacion mediante desenfoque.
+
+El repositorio incluye la preparacion del conjunto FairFace, el entrenamiento de varios clasificadores de edad y su evaluacion sobre un conjunto de validacion independiente. Los experimentos se realizaron en el notebook [`notebooks/models.ipynb`](notebooks/models.ipynb) y los resultados se validaron en [`notebooks/validation.ipynb`](notebooks/validation.ipynb).
+
+## Objetivo
+
+Clasificar cada rostro como `minor` o `adult`, considerando menores las edades originales `0-2`, `3-9` y `10-19`. Cuando se detecta un menor, el sistema puede utilizar su zona facial para aplicar desenfoque o otro proceso de anonimizacion.
+
+## Dataset
+
+Se utiliza el dataset [FairFace](https://huggingface.co/datasets/HuggingFaceM4/FairFace), version `1.25`.
+
+- 86.744 muestras de entrenamiento.
+- 10.954 muestras originales en validacion, repartidas en partes iguales para validacion y test.
+- 5.477 muestras disponibles para los resultados de `validation.ipynb`.
+- Etiqueta binaria `minor` para los grupos `0-2`, `3-9` y `10-19`.
+- Etiqueta `adult` para los restantes grupos de edad.
+
+Distribucion del entrenamiento:
+
+| Clase | Muestras | Porcentaje |
+|---|---:|---:|
+| Adult | 65.441 | 75,44% |
+| Minor | 21.303 | 24,56% |
+
+Las imagenes se redimensionan primero a `256 px`, se aumentan con transformaciones durante el entrenamiento y se adaptan a `224 px` para la red. El incremento incluye cambios de escala, rotacion de hasta 15 grados y volteo horizontal, y se aplica normalizacion con las estadisticas de ImageNet.
+
+## Modelos entrenados
+
+Todos los modelos principales utilizan EfficientNet-B0 como backbone y FastAI sobre PyTorch con precision FP16. Se usa semilla `42`, batch size `128` y dos fases de entrenamiento:
+
+1. Entrenamiento de la cabeza de clasificacion durante dos etapas con `lr=2.09e-3`.
+2. Descongelacion del backbone y ajuste fino durante diez etapas.
+
+### Resumen
+
+| Identificador | Notebook | Estrategia | Archivo publicado |
+|---|---|---|---|
+| `cv_menores` | learn2 | Clasificacion binaria base con fine-tuning EfficientNet-B0 | `baseline_effb0_completo.pkl` |
+| `cv_menores2` | learn3 | Clasificacion binaria con nuevo ajuste fino y pesos de clase `1.0/1.5` | `learn3_lr_alto_completo.pkl` |
+| `cv_menores_mc` | learn4 | Clasificacion de nueve grupos de edad; P(minor) suma las probabilidades de los tres grupos menores | `learn4_multiclase_completo.pkl` |
+| `cv_menores_mc_bin` | learn5 | Backbone multiclase reutilizado con una cabeza binaria nueva y pesos de clase `1.0/1.2` | `learn5_bin_desde_mc.pkl` |
+
+### learn2: modelo binario base
+
+Se cargo desde Hugging Face el modelo `baseline_effb0_completo.pkl`, entrenado con EfficientNet-B0 y adaptado a la clasificacion binaria `adult/minor`.
+
+### learn3: ajuste fino binario
+
+Se entreno un nuevo clasificador binario con:
+
+- Backbone EfficientNet-B0.
+- `CrossEntropyLossFlat` con pesos de clase `adult=1.0` y `minor=1.5`.
+- Learning rate para la cabeza de `2.09e-3`.
+- Learning rate del backbone en el rango `(1e-5, 1e-4)`.
+- Guardado del mejor modelo segun `valid_loss`.
+
+### learn4: clasificador multiclase
+
+En vez de clasificar directamente adultos y menores, el modelo predice los nueve grupos de edad originales de FairFace:
+
+- `0-2`
+- `3-9`
+- `10-19`
+- `20-29`
+- `30-39`
+- `40-49`
+- `50-59`
+- `60-69`
+- `70+`
+
+La probabilidad binaria de ser menor se calcula como la suma de las probabilidades de las tres primeras clases. Para este modelo se utiliza `CrossEntropyLossFlat` y metricas macro de accuracy, precision, recall y F1.
+
+### learn5: transferencia multiclase a binario
+
+Se carga el modelo multiclase learn4 y se reemplaza su ultima capa lineal por una capa binaria con dos clases. El backbone conserva el aprendizaje obtenido en el problema multiclase y se entrena nuevamente con:
+
+- Pesos de clase `adult=1.0` y `minor=1.2`.
+- Learning rate para la cabeza de `2.09e-3`.
+- Learning rate del backbone en el rango `(5e-6, 8e-5)`.
+- Dos etapas de cabeza congelada y diez etapas con el backbone descongelado.
+
+## Evaluacion
+
+La notebook de evaluacion descarga las probabilidades ya generadas desde Hugging Face y calcula las metricas sin cargar los pesos ni utilizar GPU. Se evaluaron 5.477 muestras de validacion.
+
+Los resultados globales con umbral `0.5` fueron:
+
+| Modelo | PR-AUC | Accuracy | Recall minor | Precision minor | F1 minor | AUC frontera 10-19 vs 20-29 |
+|---|---:|---:|---:|---:|---:|---:|
+| `cv_menores` | 0.8619 | 0.8967 | 0.7083 | 0.8530 | 0.7740 | 0.7770 |
+| `cv_menores2` | 0.9027 | 0.9114 | 0.7953 | 0.8415 | 0.8177 | 0.8198 |
+| `cv_menores_mc` | 0.9051 | 0.9160 | 0.7529 | 0.8941 | 0.8175 | 0.8221 |
+| `cv_menores_mc_bin` | 0.9148 | 0.9208 | 0.7961 | 0.8754 | 0.8338 | 0.8355 |
+
+El mejor resultado global en las cuatro metricas principales y la mejor separacion entre `10-19` y `20-29` lo obtuvo `cv_menores_mc_bin`, el modelo binario entrenado desde el backbone multiclase.
+
+## Umbrales de decision
+
+La notebook calcula umbrales orientados a objetivos de recall entre `80%` y `95%`. Los umbrales quedan fijados con validacion y se guardan para usar exactamente los mismos valores en test.
+
+| Modelo | recall 80 | recall 82.5 | recall 85 | recall 87.5 | recall 90 | recall 92.5 | recall 95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `cv_menores` | 0.308972 | 0.251556 | 0.211335 | 0.163445 | 0.126515 | 0.098599 | 0.065247 |
+| `cv_menores2` | 0.490053 | 0.420124 | 0.347316 | 0.269518 | 0.197948 | 0.119614 | 0.084078 |
+| `cv_menores_mc` | 0.381236 | 0.309383 | 0.246053 | 0.202575 | 0.147007 | 0.107343 | 0.070445 |
+| `cv_menores_mc_bin` | 0.489381 | 0.414040 | 0.315894 | 0.237620 | 0.171546 | 0.125762 | 0.078572 |
+
+El archivo [`outputs/eval_valid/thresholds_valid.json`](outputs/eval_valid/thresholds_valid.json) contiene todos los umbrales completos. El resto de tablas y rankings generados se encuentra en [`outputs/eval_valid/`](outputs/eval_valid/).
+
+## Artefactos generados
+
+- Probabilidades y etiquetas de validacion y test en Hugging Face.
+- Modelos exportados como Learner `.pkl`.
+- Rankings por edad y grupo.
+- Metricas globales, por punto y por tramos.
+- Graficos de precision-recall, curvas ROC y distribucion de probabilidades.
+- Umbrales calculados con validacion.
+
+No se deben recalcular los umbrales con el conjunto de test: `validation.ipynb` los fija a partir de validacion y `test` debe reservarse para la evaluacion final.
+
+## Instalacion
+
+La aplicacion de entrenamiento y experimentacion requiere Python y las dependencias indicadas en [`requirements.txt`](requirements.txt).
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Para ejecutar el notebook de validacion:
+
+```bash
+pip install jupyter
+jupyter notebook
+```
+
+El notebook de entrenamiento usa Kaggle, Hugging Face, GPU NVIDIA y secretos para el token de Hugging Face.
+
+## Ejecucion de notebooks
+
+1. Abrir [`notebooks/models.ipynb`](notebooks/models.ipynb) en Kaggle.
+2. Configurar el secreto `HF_TOKEN` para publicar modelos y probabilidades.
+3. Ejecutar el entrenamiento o cargar los modelos publicados.
+4. Ejecutar [`notebooks/validation.ipynb`](notebooks/validation.ipynb) para descargar las probabilidades y generar metricas, rankings y umbrales.
+
+## Estructura del repositorio
+
+```text
+notebooks/
+  models.ipynb       Entrenamiento y exportacion de los modelos
+  validation.ipynb   Evaluacion y calculo de umbrales
+outputs/
+  eval_valid/        Metricas, tablas, rankings y umbrales de validacion
+src/
+  age_classifier.py  Clasificador de edad
+  anonymizer.py      Logica de anonimizacion
+  detector.py        Deteccion facial
+  pipeline.py        Integracion del flujo
+app.py               Archivo de entrada de la aplicacion
+requirements.txt
+```
