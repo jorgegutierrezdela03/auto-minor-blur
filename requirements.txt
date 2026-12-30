@@ -8,3 +8,7 @@ scikit-learn
 huggingface_hub
 pillow
 streamlit
+torch
+fastai
+timm
+cloudpickle
