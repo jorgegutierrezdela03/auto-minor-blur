@@ -17,7 +17,9 @@ imagenes PIL en RGB (como las de FairFace).
 """
 
 import pickle
+import sys
 import types
+from pathlib import PurePosixPath, PureWindowsPath
 
 import numpy as np
 import torch
@@ -82,6 +84,11 @@ class _Unpickler(pickle.Unpickler):
     def find_class(self, module, name):
         if module.split(".")[0] in _STUB_MODULES:
             return _Stub
+        if module in {"pathlib", "pathlib._local"}:
+            if name == "PosixPath":
+                return PurePosixPath
+            if name == "WindowsPath":
+                return PureWindowsPath
         return super().find_class(module, name)
 
 
@@ -90,12 +97,29 @@ _pickle_module.__dict__.update(pickle.__dict__)
 _pickle_module.Unpickler = _Unpickler
 
 
+def _prepare_fastai_import():
+    if sys.platform != "win32" or "fastdownload" in sys.modules:
+        return
+
+    def unavailable(*_args, **_kwargs):
+        raise RuntimeError(
+            "FastAI dataset downloads are unavailable during model inference."
+        )
+
+    fastdownload = types.ModuleType("fastdownload")
+    fastdownload.__all__ = ["FastDownload", "download_url"]
+    fastdownload.FastDownload = unavailable
+    fastdownload.download_url = unavailable
+    sys.modules["fastdownload"] = fastdownload
+
+
 def load_model(path=None):
     """Devuelve la red (torch.nn.Module) en float32 y modo eval.
 
     path: ruta local al .pkl; si es None se descarga de Hugging Face.
     Ojo: un .pkl ejecuta codigo al cargarse; usar solo ficheros de confianza.
     """
+    _prepare_fastai_import()
     import fastai.vision.all  # noqa: F401  (registra las clases que usa el pickle)
 
     if path is None:

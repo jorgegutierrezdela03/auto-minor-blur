@@ -49,7 +49,8 @@ class FaceDetector:
     def detect(self, image):
         """Devuelve una lista de caras: {"bbox": (x1, y1, x2, y2), "conf": float}.
 
-        Las coordenadas ya incluyen el margen y estan recortadas a la imagen.
+        "bbox" incluye el margen configurado; "face_bbox" es la caja facial
+        original. Ambas estan recortadas a la imagen.
         """
         img = _load_image(image)
         h, w = img.shape[:2]
@@ -58,6 +59,12 @@ class FaceDetector:
         faces = []
         for (x1, y1, x2, y2), c in zip(result.boxes.xyxy.cpu().numpy(),
                                        result.boxes.conf.cpu().numpy()):
+            face_box = (
+                int(max(0, x1)),
+                int(max(0, y1)),
+                int(min(w, x2)),
+                int(min(h, y2)),
+            )
             dx, dy = (x2 - x1) * self.margin, (y2 - y1) * self.margin
             box = (
                 int(max(0, x1 - dx)),
@@ -65,7 +72,7 @@ class FaceDetector:
                 int(min(w, x2 + dx)),
                 int(min(h, y2 + dy)),
             )
-            faces.append({"bbox": box, "conf": float(c)})
+            faces.append({"bbox": box, "face_bbox": face_box, "conf": float(c)})
         return faces
 
     def crop_faces(self, image):

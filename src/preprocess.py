@@ -26,17 +26,13 @@ MIN_FACE_PX = 40      # lado minimo (px) de la caja para intentar clasificar
 MIN_SHARPNESS = 30.0  # varianza del Laplaciano minima (medida a 112x112)
 
 
-def square_crop(image, bbox):
-    """Recorta un cuadrado centrado en la caja, de lado = el mayor de ancho/alto.
+def square_crop(image, bbox, padding=0.0):
+    """Recorta un cuadrado centrado en la caja y añade padding relativo por lado.
 
     Si el cuadrado se sale de la imagen, se rellena con negro en vez de
     desplazarlo, para que la cara siga centrada.
     """
-    x1, y1, x2, y2 = bbox
-    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
-    side = max(x2 - x1, y2 - y1)
-    sx1, sy1 = int(round(cx - side / 2)), int(round(cy - side / 2))
-    sx2, sy2 = sx1 + side, sy1 + side
+    sx1, sy1, sx2, sy2 = square_crop_bbox(bbox, padding)
 
     h, w = image.shape[:2]
     pad_l, pad_t = max(0, -sx1), max(0, -sy1)
@@ -46,6 +42,17 @@ def square_crop(image, bbox):
         crop = cv2.copyMakeBorder(crop, pad_t, pad_b, pad_l, pad_r,
                                   cv2.BORDER_CONSTANT, value=(0, 0, 0))
     return crop
+
+
+def square_crop_bbox(bbox, padding=0.0):
+    """Devuelve los limites del recorte cuadrado, incluso si salen de la imagen."""
+    if padding < 0:
+        raise ValueError("padding no puede ser negativo")
+    x1, y1, x2, y2 = bbox
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    side = max(1, int(round(max(x2 - x1, y2 - y1) * (1 + 2 * padding))))
+    sx1, sy1 = int(round(cx - side / 2)), int(round(cy - side / 2))
+    return sx1, sy1, sx1 + side, sy1 + side
 
 
 def sharpness(face):
@@ -77,15 +84,16 @@ def apply_clahe(face, clip_limit=2.0, tile=8):
     return cv2.cvtColor(cv2.merge((clahe.apply(l), a, b)), cv2.COLOR_LAB2BGR)
 
 
-def preprocess_face(image, bbox, use_clahe=False):
-    """Recorte cuadrado + control de calidad (+ CLAHE opcional).
+def preprocess_face(image, bbox, use_clahe=False, padding=1.25):
+    """Recorte cuadrado con padding FairFace + control de calidad (+ CLAHE).
 
     image: imagen completa en BGR (OpenCV). bbox: (x1, y1, x2, y2) del detector.
-    Devuelve (cara_bgr, info). El redimensionado a 224 lo hace el propio
-    Learner de FastAI, igual que en entrenamiento.
+    padding=1.25 aproxima el margen usado por FairFace; no alinea landmarks.
+    Devuelve (cara_bgr, info). La nitidez se mide sobre el recorte sin padding.
     """
-    face = square_crop(image, bbox)
-    info = check_quality(face, bbox)
+    face = square_crop(image, bbox, padding=padding)
+    quality_face = square_crop(image, bbox)
+    info = check_quality(quality_face, bbox)
     if use_clahe:
         face = apply_clahe(face)
     return face, info

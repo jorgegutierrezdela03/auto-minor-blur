@@ -131,6 +131,81 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+## Aplicacion de anonimización
+
+La aplicacion procesa imagenes y videos desde la linea de comandos. Por defecto
+usa el clasificador `cv_menores_mc_bin` (`learn5_bin_desde_mc.pkl`) y descarga
+los pesos necesarios de Hugging Face la primera vez.
+
+En Windows, durante la inferencia se deshabilitan los descargadores de datasets
+de FastAI (no los usa esta aplicación); la descarga del modelo desde Hugging Face
+se mantiene. Los paths guardados en el Learner se cargan como rutas portables,
+aunque el modelo se haya exportado en Linux.
+
+```bash
+python app.py assets/video_facil.mp4
+python app.py foto.jpg --output foto_anonimizada.jpg
+```
+
+Para inspeccionar el proceso sin pixelar, genera un video anotado y un CSV:
+
+```bash
+python app.py assets/video_facil.mp4 --audit --detection-interval 1 --drop-audio
+```
+
+El video de auditoria muestra la caja facial (color por decision final) y el recorte
+ampliado que recibe el clasificador. Sobre cada cara aparecen el ID, la ultima
+probabilidad inferida, la media acumulada del track, los votos `P >= umbral`,
+la confianza YOLO, el control de calidad y el solapamiento con otras caras.
+Rojo significa decision de anonimizar por votos, verde track adulto con muestras suficientes,
+naranja track incierto o corto sin voto y amarillo el
+recorte de contexto usado por el clasificador. Los valores que no se recalculan
+en el fotograma actual muestran hace cuantos fotogramas se obtuvieron.
+La decision final usa el video completo; la probabilidad y sus medias/votos
+reflejan solo las inferencias acumuladas hasta ese fotograma.
+El CSV registra tambien los fotogramas sin detecciones y aquellos donde se
+omitio la deteccion; incluye cajas, padding recortado por el borde, nitidez,
+motivo de la decision y metricas por inferencia. Se puede indicar otra ruta con
+`--audit-csv`. Guarda ademas el nombre del modelo (`--model-label`) y la
+configuracion de deteccion/clasificacion, para poder comparar ejecuciones.
+
+Para investigar caras que el detector no encuentra, `--detection-interval 1`
+fuerza la deteccion en cada fotograma y `--detector-confidence` permite ajustar
+la confianza minima (por ejemplo, probar `0.15`). La confianza y el solapamiento ayudan a localizar
+detecciones debiles o ambiguas, pero no determinan por si solos si una cara esta
+girada. El pipeline actual no estima pose ni landmarks; la relacion de aspecto y
+la nitidez son solo indicios adicionales.
+
+En videos, el análisis se hace en dos pasadas: se detectan caras cada 5
+fotogramas, se asignan IDs temporales por proximidad y solapamiento, y se
+clasifica cada track cada 15 fotogramas. Una inferencia vota por "menor" si
+`P(minor) >= --threshold` (por defecto `0.171546`). Para tracks con al menos
+`--short-track-inference-limit` inferencias validas (por defecto 3), se pixelan
+si el porcentaje de votos de menor alcanza `--track-vote-percent` (por defecto
+10%). Si hay menos inferencias, basta un voto para pixelar el track; sin votos
+se conserva, salvo que la calidad impida clasificarlo, en cuyo caso se anonimiza
+por precaucion. La media de probabilidades se guarda para analizar, pero no
+decide el pixelado. Cuando un track se marca, sus cajas se pixelan desde su
+primera deteccion. Las cajas entre detecciones se interpolan.
+
+El recorte de clasificación usa padding `1.25` por lado como aproximación
+geométrica al de FairFace. No realiza la alineación facial de `dlib.get_face_chip`
+porque el detector actual solo proporciona cajas, no landmarks. El pixelado se
+aplica a la caja facial original, no al recorte ampliado usado para clasificar.
+
+El umbral por inferencia se puede cambiar con `--threshold`; si se omite se
+conserva el umbral recall-90 configurado en el clasificador. El porcentaje de
+votos y el limite de inferencias para tracks cortos se pueden ajustar con
+`--track-vote-percent` y `--short-track-inference-limit`, por ejemplo
+`--track-vote-percent 20 --short-track-inference-limit 4`.
+También se pueden cambiar `--detection-interval`, `--classification-interval`,
+`--max-track-gap`, `--padding`, `--pixel-size` y el dispositivo (`--device cpu`
+o `--device cuda`).
+
+Por defecto se conserva el audio del video y se necesita tener **FFmpeg**
+instalado y disponible en `PATH`. Si se desea generar el video sin audio, se
+puede indicar explícitamente `--drop-audio`.
+
 Para ejecutar el notebook de validacion:
 
 ```bash
