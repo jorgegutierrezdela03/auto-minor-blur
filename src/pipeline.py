@@ -183,7 +183,7 @@ def _probability(value):
 
 
 def process_image(input_path, output_path, detector, classifier, threshold=None,
-                  padding=1.25, pixel_size=12):
+                  padding=0.50, pixel_size=12):
     """Procesa una imagen y pixeliza las caras menores o no clasificables."""
     import cv2
 
@@ -727,7 +727,7 @@ def _write_audit_video(input_path, video_path, output_path, tracks, detection_co
 
 def process_video(input_path, output_path, detector, classifier, threshold=None,
                   detection_interval=5, classification_interval=15,
-                  max_track_gap_seconds=1.0, padding=1.25, pixel_size=12,
+                  max_track_gap_seconds=1.0, padding=0.50, pixel_size=12,
                   preserve_audio=True, audit=False, audit_csv_path=None,
                   model_label=None, track_vote_percent=10.0,
                   short_track_inference_limit=3):

@@ -188,8 +188,7 @@ por precaucion. La media de probabilidades se guarda para analizar, pero no
 decide el pixelado. Cuando un track se marca, sus cajas se pixelan desde su
 primera deteccion. Las cajas entre detecciones se interpolan.
 
-El recorte de clasificación usa padding `1.25` por lado como aproximación
-geométrica al de FairFace. No realiza la alineación facial de `dlib.get_face_chip`
+El recorte de clasificación usa padding `0.50` por lado. No realiza la alineación facial de `dlib.get_face_chip`
 porque el detector actual solo proporciona cajas, no landmarks. El pixelado se
 aplica a la caja facial original, no al recorte ampliado usado para clasificar.
 

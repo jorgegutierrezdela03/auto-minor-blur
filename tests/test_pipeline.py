@@ -107,7 +107,7 @@ class FaceTrackTests(unittest.TestCase):
                     fps=30,
                     width=40,
                     height=40,
-                    padding=1.25,
+                    padding=0.50,
                     threshold=0.5,
                     vote_percent=10,
                     short_track_inference_limit=3,

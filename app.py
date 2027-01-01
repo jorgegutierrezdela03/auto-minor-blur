@@ -25,7 +25,7 @@ def _parser():
     parser.add_argument("--detector-weights", type=Path, help="Ruta local a pesos YOLO")
     parser.add_argument("--detector-confidence", type=float, default=0.25,
                         help="Confianza minima del detector (bajarla puede recuperar caras)")
-    parser.add_argument("--padding", type=float, default=1.25,
+    parser.add_argument("--padding", type=float, default=0.50,
                         help="Padding relativo por lado del recorte de clasificacion")
     parser.add_argument("--pixel-size", type=int, default=12,
                         help="Tamano aproximado de los bloques de pixelado")
