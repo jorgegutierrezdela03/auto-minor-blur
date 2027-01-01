@@ -18,6 +18,8 @@ def _parser():
                         help="Porcentaje minimo de votos de menor para pixelar un track")
     parser.add_argument("--short-track-inference-limit", type=int, default=3,
                         help="Con menos inferencias, basta un voto de menor")
+    parser.add_argument("--no-tta", action="store_true",
+                        help="Desactivar el promedio con la cara volteada (mas rapido)")
     parser.add_argument("--device", default="cpu", help="Dispositivo PyTorch, p. ej. cpu o cuda")
     parser.add_argument("--model-weights", type=Path, help="Ruta al modelo .pkl entrenado")
     parser.add_argument("--model-label",
@@ -83,7 +85,8 @@ def main():
     detector = FaceDetector(
         weights=args.detector_weights, conf=args.detector_confidence
     )
-    classifier_options = {"weights": args.model_weights, "device": args.device}
+    classifier_options = {"weights": args.model_weights, "device": args.device,
+                          "tta": not args.no_tta}
     if args.threshold is not None:
         classifier_options["threshold"] = args.threshold
     classifier = AgeClassifier(**classifier_options)

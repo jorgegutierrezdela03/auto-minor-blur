@@ -84,11 +84,17 @@ def apply_clahe(face, clip_limit=2.0, tile=8):
     return cv2.cvtColor(cv2.merge((clahe.apply(l), a, b)), cv2.COLOR_LAB2BGR)
 
 
-def preprocess_face(image, bbox, use_clahe=False, padding=0.50):
-    """Recorte cuadrado con padding configurable + control de calidad (+ CLAHE).
+# Padding elegido con FairFace valid (recortes YOLO, 5.477 caras): 0.5 dio la
+# mejor PR-AUC (0.909) frente a 0.0 (0.824) y 1.25 (0.817).
+DEFAULT_PADDING = 0.50
+
+
+def preprocess_face(image, bbox, use_clahe=False, padding=DEFAULT_PADDING):
+    """Recorte cuadrado con padding FairFace + control de calidad (+ CLAHE).
 
     image: imagen completa en BGR (OpenCV). bbox: (x1, y1, x2, y2) del detector.
-    padding=0.50 usa poco contexto adicional; no alinea landmarks.
+    padding=0.5 por lado sobre la caja de YOLO es el recorte que mas se parece
+    a las imagenes de FairFace (elegido en validacion); no alinea landmarks.
     Devuelve (cara_bgr, info). La nitidez se mide sobre el recorte sin padding.
     """
     face = square_crop(image, bbox, padding=padding)

@@ -37,7 +37,15 @@ THRESHOLDS = {
     "recall90": 0.171546,
     "recall95": 0.078572,
 }
-DEFAULT_THRESHOLD = THRESHOLDS["recall90"]
+# Umbrales recalculados en FairFace valid para el sistema real: cara recortada
+# por YOLO con padding 0.5 y TTA (volteo). Los de arriba son para las imagenes
+# originales de FairFace y con recortes YOLO dan menos recall del esperado.
+PIPELINE_THRESHOLDS = {
+    "recall85": 0.253701,
+    "recall90": 0.155624,
+    "recall95": 0.059875,
+}
+DEFAULT_THRESHOLD = PIPELINE_THRESHOLDS["recall90"]
 
 # Mismo preprocesado de validacion que el Learner:
 # Resize(256, method="crop") -> RandomResizedCropGPU(224) en modo valid -> Normalize(ImageNet)
@@ -147,11 +155,15 @@ def _center_square(img):
 
 
 class AgeClassifier:
-    def __init__(self, weights=None, threshold=DEFAULT_THRESHOLD, device=None):
+    def __init__(self, weights=None, threshold=DEFAULT_THRESHOLD, device=None,
+                 tta=True):
+        """tta: promedia P(minor) de la cara y de su reflejo horizontal.
+        En validacion sube la PR-AUC de 0.909 a 0.912 a cambio de doble coste."""
         self.model = load_model(weights)
         self.device = device or "cpu"
         self.model.to(self.device)
         self.threshold = threshold
+        self.tta = tta
 
     def to_tensor(self, faces):
         """Lista de caras -> tensor normalizado (N, 3, 224, 224)."""
@@ -173,7 +185,10 @@ class AgeClassifier:
         out = []
         for i in range(0, len(faces), batch_size):
             x = self.to_tensor(faces[i:i + batch_size]).to(self.device)
-            out.append(torch.softmax(self.model(x), dim=1)[:, 1].cpu())
+            p = torch.softmax(self.model(x), dim=1)[:, 1]
+            if self.tta:
+                p = (p + torch.softmax(self.model(x.flip(-1)), dim=1)[:, 1]) / 2
+            out.append(p.cpu())
         return torch.cat(out).numpy()
 
     def predict(self, faces):

@@ -179,7 +179,7 @@ la nitidez son solo indicios adicionales.
 En videos, el análisis se hace en dos pasadas: se detectan caras cada 5
 fotogramas, se asignan IDs temporales por proximidad y solapamiento, y se
 clasifica cada track cada 15 fotogramas. Una inferencia vota por "menor" si
-`P(minor) >= --threshold` (por defecto `0.171546`). Para tracks con al menos
+`P(minor) >= --threshold` (por defecto `0.155624`, recall 90% recalculado para recortes YOLO). Para tracks con al menos
 `--short-track-inference-limit` inferencias validas (por defecto 3), se pixelan
 si el porcentaje de votos de menor alcanza `--track-vote-percent` (por defecto
 10%). Si hay menos inferencias, basta un voto para pixelar el track; sin votos
@@ -188,7 +188,12 @@ por precaucion. La media de probabilidades se guarda para analizar, pero no
 decide el pixelado. Cuando un track se marca, sus cajas se pixelan desde su
 primera deteccion. Las cajas entre detecciones se interpolan.
 
-El recorte de clasificación usa padding `0.50` por lado. No realiza la alineación facial de `dlib.get_face_chip`
+El recorte de clasificación usa padding `0.5` por lado sobre la caja de YOLO.
+Se eligió en la validación de FairFace pasando YOLO por las 5.477 imágenes y
+comparando paddings de 0 a 1.25: 0.5 dio la mejor PR-AUC (0.909, frente a 0.817
+con 1.25). Además, el clasificador promedia la predicción de la cara y de su
+reflejo horizontal (TTA, PR-AUC 0.912; se desactiva con `--no-tta`). CLAHE se
+probó y empeoró los resultados (PR-AUC 0.884), por lo que no se usa. No realiza la alineación facial de `dlib.get_face_chip`
 porque el detector actual solo proporciona cajas, no landmarks. El pixelado se
 aplica a la caja facial original, no al recorte ampliado usado para clasificar.
 
