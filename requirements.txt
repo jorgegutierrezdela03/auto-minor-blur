@@ -12,3 +12,4 @@ torch
 fastai
 timm
 cloudpickle
+gradio
