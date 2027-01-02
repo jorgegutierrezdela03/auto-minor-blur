@@ -92,11 +92,14 @@ class _Unpickler(pickle.Unpickler):
     def find_class(self, module, name):
         if module.split(".")[0] in _STUB_MODULES:
             return _Stub
-        if module in {"pathlib", "pathlib._local"}:
+        if module.split(".")[0] == "pathlib":
             if name == "PosixPath":
                 return PurePosixPath
             if name == "WindowsPath":
                 return PureWindowsPath
+            if name.startswith("Pure"):
+                return getattr(__import__("pathlib"), name)
+            return _Stub
         return super().find_class(module, name)
 
 
